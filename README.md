@@ -35,6 +35,9 @@ library. One canvas, ES modules split by job:
 - `game/src/input.js` — keyboard and mouse
 - `game/src/render.js` — canvas drawing and HUD
 - `game/src/shots.js` — staged screenshot scenes (real play, seeded)
+- `game/src/festival.js` — the Harvest Festival: season grade + numbers
+- `game/src/market.js` — the Market's price rows and totals
+- `game/src/gardener.js` — the gardener character, drawn by hand
 - `game/src/main.js` — loop, screens, actions
 
 `main.ts` hands the entry in: it copies `game/` and `screenshots/` to
@@ -43,9 +46,11 @@ library. One canvas, ES modules split by job:
 
 ## Screenshots
 
-`shots.json` lists the four staged shots (`?shot=cover|planting|harvest|winter`,
+`shots.json` lists the four staged shots (`?shot=cover|market|festival|winter`,
 seed 20261201): the cover shows beds with crops at several stages, the watering
-can in hand, the seed and harvest inventories, and the season calendar.
+can in hand, the seed and harvest inventories, and the season calendar; the
+Market open as a screen; the Harvest Festival at the end of spring, with its
+grade; and a winter garden alive in the snow.
 
 ## License
 
