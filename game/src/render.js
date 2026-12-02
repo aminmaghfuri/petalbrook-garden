@@ -9,17 +9,22 @@ import {
   basketCount, basketValue, plotRect, seasonOf, sellPrice, stageOf,
 } from './world.js';
 import {
-  BASKET_LABEL, CONTINUE_BTN, END_DAY_BTN, HELP_BTN, LOG_CARD, MARKET_CARD,
-  PANEL, SEEDS_LABEL, SELL_BTN, SOUND_BTN, STALL_CARD, START_BTN, SUMMARY_CARD,
-  TIP_LINE, TITLE_CARD, TOOLS_LABEL, WELL_CARD, basketChipRect, inside,
-  seedBuyRect, seedRowRect, toolRect,
+  BASKET_LABEL, CONTINUE_BTN, END_DAY_BTN, HELP_BTN, LOG_CARD, MARKET_BACK_BTN,
+  MARKET_CARD, MARKET_SELL_BTN, MARKET_VIEW, PANEL, SEEDS_LABEL, SELL_BTN,
+  SOUND_BTN, STALL_CARD, START_BTN, SUMMARY_CARD, TIP_LINE, TITLE_CARD,
+  TOOLS_LABEL, WELL_CARD, basketChipRect, inside, seedBuyRect, seedRowRect,
+  toolRect,
 } from './layout.js';
 import { drawNotifications, expireNotifications } from './notify.js';
+import { marketRows, marketTotals } from './market.js';
+import { drawGardener } from './gardener.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
 export const SCREEN_SUMMARY = 'summary';
 export const SCREEN_YEAREND = 'yearend';
+export const SCREEN_MARKET = 'market';
+export const SCREEN_FESTIVAL = 'festival';
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -390,11 +395,18 @@ function drawTopBar(ctx, world, app) {
     cx += 68;
   }
   text(ctx, `${season.name} · Day ${dayInSeason} of ${7}`, 600, 55, 14, PALETTE.ink, 'left', true);
+  // The season calendar as a visual grid: one numbered cell per day of the
+  // season — past days filled, the current day gold, future days pale.
   for (let d = 0; d < 7; d += 1) {
-    ctx.fillStyle = d < dayInSeason ? season.leaf : '#d8cbb2';
-    ctx.beginPath();
-    ctx.arc(800 + d * 18, 50, 5, 0, Math.PI * 2);
+    const cellX = 790 + d * 19;
+    const cellY = 42;
+    const done = d < dayInSeason;
+    const current = d + 1 === dayInSeason;
+    ctx.fillStyle = current ? PALETTE.gold : done ? season.leaf : 'rgba(255,255,255,0.7)';
+    roundRect(ctx, cellX, cellY, 17, 15, 4);
     ctx.fill();
+    if (current) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); }
+    text(ctx, String(d + 1), cellX + 8.5, cellY + 12, 11, current || done ? '#ffffff' : PALETTE.muted, 'center', current);
   }
   text(ctx, `Year day ${world.day}/28`, 880, 30, 13, PALETTE.muted);
   if (world.seasonEarned >= world.seasonGoal) text(ctx, 'Goal met!', 920, 55, 13, PALETTE.good, 'left', true);
@@ -465,13 +477,22 @@ function drawBeds(ctx, world, app, t) {
           }
         }
         drawPlant(ctx, crop, stage, cx, base, plantSize, plot.wilted, t, frost);
-        // Plot labels sit on the soil, so in winter they need dark ink on snow.
-        const labelInk = frost ? '#4a5568' : '#f5ecd7';
-        const ripeInk = frost ? '#8a6d00' : '#fff3b0';
+        // Depth reads, not text: a growing crop shows no label at all — its
+        // shape already says its stage, and the % labels were noise at
+        // contact-sheet size. A ripe crop shouts: a gold ring around the
+        // plot and a READY! pill on top, so it reads from across the room.
         const wiltInk = frost ? '#7a6a52' : '#e8dcc8';
         if (plot.wilted) text(ctx, 'wilted', cx, r.y + 16, 11, wiltInk, 'center', true);
-        else if (stage === 3) text(ctx, 'ripe!', cx, r.y + 16, 12, ripeInk, 'center', true);
-        else text(ctx, `${crop.short} · ${Math.floor(plot.progress * 100)}%`, cx, r.y + 16, 11, labelInk, 'center');
+        else if (stage === 3) {
+          ctx.strokeStyle = '#e8a91c';
+          ctx.lineWidth = 3;
+          roundRect(ctx, r.x - 2, r.y - 2, r.width + 4, r.height + 4, 12);
+          ctx.stroke();
+          ctx.fillStyle = PALETTE.gold;
+          roundRect(ctx, cx - 30, r.y + 6, 60, 18, 9);
+          ctx.fill();
+          text(ctx, 'READY!', cx, r.y + 19, 11, '#3a2c1c', 'center', true);
+        }
       } else if (!plot.weed) {
         text(ctx, 'empty', cx, r.y + r.height / 2, 12, frost ? 'rgba(74,85,104,0.55)' : 'rgba(255,255,255,0.45)', 'center');
       }
@@ -667,7 +688,7 @@ function drawPanel(ctx, world, app) {
   roundRect(ctx, MARKET_CARD.x + 248, MARKET_CARD.y + 10, 76, 42, 8);
   ctx.fill();
   text(ctx, '+50%', MARKET_CARD.x + 286, MARKET_CARD.y + 38, 20, '#3a2c1c', 'center', true);
-  text(ctx, 'Market today', MARKET_CARD.x + 12, MARKET_CARD.y + 20, 12, PALETTE.muted, 'left', true);
+  text(ctx, 'Market today — click to open', MARKET_CARD.x + 12, MARKET_CARD.y + 20, 12, PALETTE.muted, 'left', true);
   ctx.fillStyle = demand.colour;
   ctx.beginPath();
   ctx.arc(MARKET_CARD.x + 22, MARKET_CARD.y + 38, 9, 0, Math.PI * 2);
@@ -707,6 +728,9 @@ function drawBottomStrip(ctx, world) {
   text(ctx, world.can >= 8 ? 'Your can is full.' : 'Click to refill the can (R)', WELL_CARD.x + 76, WELL_CARD.y + 72, 12, PALETTE.muted);
   drawCan(ctx, WELL_CARD.x + 40, WELL_CARD.y + 112, 0.9, -0.2);
   text(ctx, `Can ${world.can}/8`, WELL_CARD.x + 76, WELL_CARD.y + 112, 12, PALETTE.ink, 'left', true);
+  // The gardener stands by the well — the game's one character, visible in
+  // every play shot.
+  drawGardener(ctx, WELL_CARD.x + 252, WELL_CARD.y + 124, 0.85, 'stand');
   // Market stall.
   ctx.fillStyle = PALETTE.panel;
   roundRect(ctx, STALL_CARD.x, STALL_CARD.y, STALL_CARD.width, STALL_CARD.height, 12);
@@ -944,6 +968,116 @@ function drawYearEnd(ctx, app) {
   drawButton(ctx, CONTINUE_BTN, 'Plant a new year', true, true);
 }
 
+/** The Market screen: the trader's stall as a full screen — the day's demand,
+ * the price of every crop, and the basket's value, with the sell button. */
+function drawMarket(ctx, app) {
+  const world = app.world;
+  const rows = marketRows(world);
+  const totals = marketTotals(world);
+  drawBackground(ctx, world, app.now);
+  ctx.fillStyle = 'rgba(40,30,18,0.45)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.fillStyle = PALETTE.panel;
+  roundRect(ctx, MARKET_VIEW.x, MARKET_VIEW.y, MARKET_VIEW.width, MARKET_VIEW.height, 16);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.panelEdge;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const vx = MARKET_VIEW.x;
+  const vy = MARKET_VIEW.y;
+  text(ctx, 'The Market', vx + 30, vy + 50, 28, PALETTE.ink, 'left', true);
+  text(ctx, "The trader's stall — sell your basket at today's prices.", vx + 30, vy + 76, 14, PALETTE.muted);
+  // Demand banner: the wanted crop, big and gold.
+  const demand = CROP_BY_ID[world.demand];
+  ctx.fillStyle = '#fdf0c8';
+  roundRect(ctx, vx + 30, vy + 96, 620, 56, 10);
+  ctx.fill();
+  ctx.fillStyle = demand.colour;
+  ctx.beginPath();
+  ctx.arc(vx + 62, vy + 124, 13, 0, Math.PI * 2);
+  ctx.fill();
+  text(ctx, `Today the trader wants ${demand.name}!`, vx + 86, vy + 130, 18, PALETTE.ink, 'left', true);
+  ctx.fillStyle = PALETTE.gold;
+  roundRect(ctx, vx + 540, vy + 106, 90, 36, 8);
+  ctx.fill();
+  text(ctx, '+50%', vx + 585, vy + 132, 20, '#3a2c1c', 'center', true);
+  // Price table: one row per crop.
+  text(ctx, 'Crop', vx + 30, vy + 180, 13, PALETTE.muted, 'left', true);
+  text(ctx, 'Seed', vx + 330, vy + 180, 13, PALETTE.muted, 'left', true);
+  text(ctx, 'Sells', vx + 430, vy + 180, 13, PALETTE.muted, 'left', true);
+  text(ctx, 'In basket', vx + 520, vy + 180, 13, PALETTE.muted, 'left', true);
+  text(ctx, 'Worth', vx + 650, vy + 180, 13, PALETTE.muted, 'right', true);
+  rows.forEach((row, i) => {
+    const ry = vy + 200 + i * 32;
+    ctx.fillStyle = row.crop.colour;
+    ctx.beginPath();
+    ctx.arc(vx + 42, ry + 6, 8, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, row.crop.name, vx + 58, ry + 11, 16, PALETTE.ink, 'left', row.demand);
+    text(ctx, `${row.seed}¢`, vx + 330, ry + 11, 14, PALETTE.muted);
+    text(ctx, `${row.price}¢`, vx + 430, ry + 11, 14, row.demand ? '#b8860b' : PALETTE.ink, 'left', row.demand);
+    text(ctx, `×${row.inBasket}`, vx + 520, ry + 11, 14, PALETTE.ink);
+    text(ctx, `${row.value}¢`, vx + 650, ry + 11, 14, PALETTE.ink, 'right');
+  });
+  ctx.strokeStyle = PALETTE.panelEdge;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(vx + 30, vy + 400);
+  ctx.lineTo(vx + 650, vy + 400);
+  ctx.stroke();
+  text(ctx, `Basket: ${totals.count} harvest · worth ${totals.value} coins`, vx + 30, vy + 428, 17, PALETTE.ink, 'left', true);
+  text(ctx, `Coins in hand: ${totals.coins}`, vx + 30, vy + 452, 15, PALETTE.muted);
+  drawButton(ctx, MARKET_SELL_BTN, totals.count > 0 ? `Sell basket — ${totals.value} coins` : 'Basket is empty', totals.count > 0, true);
+  drawButton(ctx, MARKET_BACK_BTN, 'Back to garden', true, false);
+  // The gardener stands by the stall, on the grass beside the card.
+  drawGardener(ctx, 240, 615, 1.1, 'stand');
+}
+
+/** The Harvest Festival screen: the season ends with a grade and the
+ * season's numbers, and the gardener celebrates. */
+function drawFestival(ctx, app) {
+  const world = app.world;
+  const fest = app.festival;
+  if (!fest) return;
+  drawBackground(ctx, world, app.now);
+  drawBeds(ctx, world, app, app.now);
+  ctx.fillStyle = 'rgba(40,30,18,0.5)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  ctx.fillStyle = PALETTE.panel;
+  roundRect(ctx, SUMMARY_CARD.x, SUMMARY_CARD.y, SUMMARY_CARD.width, SUMMARY_CARD.height, 16);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.panelEdge;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  const fx = SUMMARY_CARD.x;
+  const fy = SUMMARY_CARD.y;
+  text(ctx, `${fest.seasonName} Festival!`, fx + 30, fy + 46, 28, PALETTE.ink, 'left', true);
+  text(ctx, fest.grade.label, fx + 30, fy + 78, 16, PALETTE.muted);
+  // Grade badge: a big gold coin with the letter, top-right of the card.
+  ctx.fillStyle = PALETTE.gold;
+  ctx.beginPath();
+  ctx.arc(fx + 500, fy + 130, 46, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#b8860b';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  text(ctx, fest.grade.letter, fx + 500, fy + 145, 44, '#3a2c1c', 'center', true);
+  text(ctx, `Grade ${fest.grade.letter}`, fx + 500, fy + 198, 14, PALETTE.muted, 'center', true);
+  const stats = [
+    `Coins earned this season: ${fest.earned} / ${fest.goal}`,
+    `Crops harvested: ${fest.harvested} · planted: ${fest.planted}`,
+    `Coins earned all year: ${fest.totalEarned}`,
+    `Coins in hand: ${fest.coins}`,
+    `The trader now wants ${fest.demandName}.`,
+  ];
+  stats.forEach((line, i) => text(ctx, line, fx + 30, fy + 116 + i * 28, 16, PALETTE.ink));
+  fest.lines.forEach((line, i) => text(ctx, line, fx + 30, fy + 272 + i * 24, 14, PALETTE.muted));
+  const { season: next } = seasonOf(world.day);
+  drawButton(ctx, CONTINUE_BTN, `Begin ${next.name} →`, true, true);
+  // The gardener cheers beside the card, on the grass.
+  drawGardener(ctx, 280, 520, 1.2, 'cheer');
+}
+
 /** Snow falling over the whole frame in winter, drawn last so it reads over the garden. */
 function drawSnowfall(ctx, t) {
   // Snow falls over the garden only — never over the interface chrome (the
@@ -980,6 +1114,14 @@ export function render(ctx, app) {
   ctx.clearRect(0, 0, VIEW.width, VIEW.height);
   if (app.screen === SCREEN_TITLE) {
     drawTitle(ctx, app);
+    return;
+  }
+  if (app.screen === SCREEN_MARKET) {
+    drawMarket(ctx, app);
+    return;
+  }
+  if (app.screen === SCREEN_FESTIVAL) {
+    drawFestival(ctx, app);
     return;
   }
   drawBackground(ctx, world, t);

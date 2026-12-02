@@ -5,7 +5,8 @@
 import { CROPS, GARDEN } from './config.js';
 import { TOOLS, TOOL_SEED, TOOL_WATER, TOOL_HARVEST, TOOL_SHOVEL, TOTAL_PLOTS, plotRect } from './world.js';
 import {
-  END_DAY_BTN, HELP_BTN, SELL_BTN, SOUND_BTN, STALL_CARD, WELL_CARD,
+  END_DAY_BTN, HELP_BTN, MARKET_BACK_BTN, MARKET_CARD, MARKET_SELL_BTN,
+  SELL_BTN, SOUND_BTN, STALL_CARD, WELL_CARD,
   inside, seedBuyRect, seedRowRect, toolRect,
 } from './layout.js';
 import { sfx, unlockAudio } from './audio.js';
@@ -50,8 +51,13 @@ export function createInput(canvas, app) {
       app.startGame();
       return;
     }
-    if (app.screen === 'summary' || app.screen === 'yearend') {
+    if (app.screen === 'summary' || app.screen === 'yearend' || app.screen === 'festival') {
       app.continueFromSummary();
+      return;
+    }
+    if (app.screen === 'market') {
+      if (inside(MARKET_SELL_BTN, x, y)) { app.sell(); return; }
+      if (inside(MARKET_BACK_BTN, x, y)) { app.closeMarket(); return; }
       return;
     }
     if (app.screen !== 'play') return;
@@ -74,6 +80,7 @@ export function createInput(canvas, app) {
     if (inside(HELP_BTN, x, y)) { app.toggleHelp(); return; }
     if (inside(SOUND_BTN, x, y)) { app.toggleSound(); return; }
     if (inside(SELL_BTN, x, y) || inside(STALL_CARD, x, y)) { app.sell(); return; }
+    if (inside(MARKET_CARD, x, y)) { app.openMarket(); return; }
     if (inside(WELL_CARD, x, y)) { app.refill(); return; }
     for (let i = 0; i < TOOLS.length; i += 1) {
       if (inside(toolRect(i), x, y)) { app.setTool(TOOLS[i]); return; }
@@ -110,9 +117,14 @@ export function createInput(canvas, app) {
       app.startGame();
       return;
     }
-    if ((app.screen === 'summary' || app.screen === 'yearend') && (event.key === 'Enter' || event.key === ' ')) {
+    if ((app.screen === 'summary' || app.screen === 'yearend' || app.screen === 'festival') && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault();
       app.continueFromSummary();
+      return;
+    }
+    if (app.screen === 'market' && (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape' || event.key.toLowerCase() === 'b')) {
+      event.preventDefault();
+      app.closeMarket();
       return;
     }
     if (app.screen !== 'play') return;

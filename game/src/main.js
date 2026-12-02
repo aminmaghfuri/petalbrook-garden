@@ -11,7 +11,8 @@ import {
 } from './world.js';
 import { createInput } from './input.js';
 import { pushNotification } from './notify.js';
-import { render, SCREEN_PLAY, SCREEN_SUMMARY, SCREEN_TITLE, SCREEN_YEAREND } from './render.js';
+import { render, SCREEN_FESTIVAL, SCREEN_MARKET, SCREEN_PLAY, SCREEN_SUMMARY, SCREEN_TITLE, SCREEN_YEAREND } from './render.js';
+import { makeFestival } from './festival.js';
 import { stageShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -31,6 +32,7 @@ const app = {
   world: newWorld(seed),
   screen: SCREEN_TITLE,
   summary: null,
+  festival: null,
   helpOpen: false,
   muted: false,
   best: 0,
@@ -239,6 +241,9 @@ app.endDay = () => {
   if (app.world.yearOver) return;
   // The stages before the night, so the morning's news knows what changed.
   const stagesBefore = app.world.plots.map((p) => stageOf(p));
+  // The season's earnings, captured before the night turns the season over
+  // (worldEndDay resets seasonEarned to 0 on a new season).
+  const earnedBefore = app.world.seasonEarned;
   const summary = worldEndDay(app.world);
   if (!summary) return;
   app.summary = summary;
@@ -246,7 +251,17 @@ app.endDay = () => {
   else if (summary.rained) sfx.rain();
   else sfx.day();
   if (summary.newSeason) sfx.season();
-  app.screen = summary.yearOver ? SCREEN_YEAREND : SCREEN_SUMMARY;
+  if (summary.newSeason) {
+    // The season ends with a Harvest Festival, not a plain summary: the
+    // festival carries the grade and the season's numbers, and continuing
+    // from it goes straight back to the garden (the night's news is on
+    // the festival card).
+    const { season: ended } = seasonOf(summary.day);
+    app.festival = makeFestival(app.world, ended, earnedBefore, summary);
+    app.screen = SCREEN_FESTIVAL;
+  } else {
+    app.screen = summary.yearOver ? SCREEN_YEAREND : SCREEN_SUMMARY;
+  }
   if (summary.yearOver) {
     const earned = app.world.stats.earned;
     if (earned > app.best) {
@@ -324,6 +339,19 @@ app.continueFromSummary = () => {
     app.pendingStageAnims = [];
     return;
   }
+  if (app.screen === SCREEN_FESTIVAL) {
+    // The festival already showed the night's news, so the day summary is
+    // skipped: straight back to the garden, into the new season.
+    app.screen = SCREEN_PLAY;
+    app.summary = null;
+    app.festival = null;
+    for (const index of app.pendingStageAnims) {
+      app.stageAnim[index] = { start: app.now, dur: 400 };
+    }
+    app.pendingStageAnims = [];
+    sfx.click();
+    return;
+  }
   app.screen = SCREEN_PLAY;
   app.summary = null;
   // The night's growth pops now, in front of the player, on the game clock.
@@ -338,6 +366,7 @@ app.startGame = () => {
   app.screen = SCREEN_PLAY;
   app.notifs = [];
   app.highlight = null;
+  app.festival = null;
   app.goalAnim = null;
   app.goalPulse = null;
   app.goalMilestones = {};
@@ -345,6 +374,16 @@ app.startGame = () => {
   app.pendingStageAnims = [];
   sfx.day();
   announce('Day 1 of spring. Plant some seeds!');
+};
+// The market screen: a full view of the trader's stall, opened from the
+// Market card on the play screen.
+app.openMarket = () => {
+  app.screen = SCREEN_MARKET;
+  sfx.click();
+};
+app.closeMarket = () => {
+  app.screen = SCREEN_PLAY;
+  sfx.click();
 };
 app.toggleHelp = () => {
   app.helpOpen = !app.helpOpen;

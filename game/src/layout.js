@@ -40,6 +40,11 @@ export const START_BTN = { x: 540, y: 470, width: 200, height: 52 };
 export const SUMMARY_CARD = { x: 340, y: 130, width: 600, height: 400 };
 export const CONTINUE_BTN = { x: 540, y: 460, width: 200, height: 52 };
 
+/** Market screen (opens from the market card on the play screen). */
+export const MARKET_VIEW = { x: 300, y: 70, width: 680, height: 530 };
+export const MARKET_SELL_BTN = { x: 340, y: 540, width: 220, height: 52 };
+export const MARKET_BACK_BTN = { x: 700, y: 540, width: 220, height: 52 };
+
 /**
  * Interactive notification toasts: top-right of the garden, just below the
  * top bar. They float over the top-right corner of the first bed while they
