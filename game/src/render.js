@@ -14,6 +14,7 @@ import {
   TIP_LINE, TITLE_CARD, TOOLS_LABEL, WELL_CARD, basketChipRect, inside,
   seedBuyRect, seedRowRect, toolRect,
 } from './layout.js';
+import { drawNotifications, expireNotifications } from './notify.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -38,11 +39,30 @@ function text(ctx, str, x, y, size, colour, align = 'left', bold = false) {
   ctx.fillText(str, x, y);
 }
 
+/** Ease-out cubic: fast start, gentle landing — for the goal bar glide. */
+function easeOutCubic(p) {
+  return 1 - Math.pow(1 - p, 3);
+}
+
+/** The goal value the bar shows right now: the gliding value while the bar
+ * travels to a new total, the true value otherwise — and always the true
+ * value in screenshots, where no glide is ever running. */
+function displayedGoal(app) {
+  const world = app.world;
+  const anim = app.goalAnim;
+  if (!anim) return world.seasonEarned;
+  const p = Math.min(1, Math.max(0, (app.now - anim.start) / anim.dur));
+  return anim.from + (anim.to - anim.from) * easeOutCubic(p);
+}
+
 function soilColour(water, frost = false) {
+  // The three moisture states read at a glance: dry soil is pale and dusty,
+  // damp soil mid-brown, soaked soil dark. (The palette values in config.js
+  // stay untouched; this is presentation only.)
   let colour;
-  if (water >= 2) colour = PALETTE.soilWet;
+  if (water >= 2) colour = '#43301c';
   else if (water === 1) colour = PALETTE.soilDamp;
-  else colour = PALETTE.soilDry;
+  else colour = '#9a7a52';
   return frost ? mixColour(colour, '#d7dee8', 0.55) : colour;
 }
 
@@ -229,19 +249,18 @@ function drawWeeds(ctx, x, y, s, t) {
   ctx.fillText('!', x + 26 * s, y - 44 * s);
 }
 
+/** A water droplet: solid blue when filled, a pale outline when empty. */
 function drawDroplet(ctx, x, y, size, filled) {
-  ctx.fillStyle = filled ? PALETTE.water : 'rgba(63,167,232,0.35)';
   ctx.beginPath();
   ctx.moveTo(x, y - size);
   ctx.quadraticCurveTo(x + size * 0.8, y, x, y + size * 0.7);
   ctx.quadraticCurveTo(x - size * 0.8, y, x, y - size);
-  ctx.fill();
-  if (!filled) {
-    ctx.strokeStyle = '#c0392b';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(x - 5, y + 8);
-    ctx.lineTo(x + 5, y - 6);
+  if (filled) {
+    ctx.fillStyle = PALETTE.water;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = 'rgba(63,167,232,0.55)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
   }
 }
@@ -315,15 +334,49 @@ function drawTopBar(ctx, world, app) {
   // Coins.
   drawCoin(ctx, 300, 26, 13);
   text(ctx, `${world.coins}`, 320, 34, 22, PALETTE.ink, 'left', true);
-  // Season goal bar (row 2, left).
+  // Season goal bar (row 2, left). The fill glides to a new total over
+  // ~0.5 s when coins are earned, on the game's clock, and a milestone
+  // makes it pulse gold for a moment.
+  const goalShown = displayedGoal(app);
   text(ctx, 'Goal', 300, 55, 13, PALETTE.muted, 'left', true);
   ctx.fillStyle = '#e5d9bd';
   roundRect(ctx, 340, 45, 110, 10, 5);
   ctx.fill();
   ctx.fillStyle = season.leaf;
-  roundRect(ctx, 340, 45, 110 * Math.min(1, world.seasonEarned / world.seasonGoal), 10, 5);
+  roundRect(ctx, 340, 45, 110 * Math.min(1, goalShown / world.seasonGoal), 10, 5);
   ctx.fill();
-  text(ctx, `${world.seasonEarned}/${world.seasonGoal} coins`, 458, 55, 13, PALETTE.ink);
+  text(ctx, `${Math.round(goalShown)}/${world.seasonGoal} coins`, 458, 55, 13, PALETTE.ink);
+  const pulse = app.goalPulse;
+  if (pulse) {
+    const pp = (app.now - pulse.start) / pulse.dur;
+    if (pp < 1) {
+      ctx.globalAlpha = 0.9 * (1 - pp);
+      ctx.strokeStyle = '#e8a91c';
+      ctx.lineWidth = 3;
+      roundRect(ctx, 337, 42, 116, 16, 8);
+      ctx.stroke();
+      ctx.globalAlpha = 0.3 * (1 - pp);
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 340, 45, 110 * Math.min(1, goalShown / world.seasonGoal), 10, 5);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  // A notification click lights the goal bar (or the season chips) so the
+  // player sees where the toast pointed.
+  if (app.highlight && app.highlight.kind === 'card' && app.now < app.highlight.until) {
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(app.now / 180);
+    ctx.strokeStyle = '#e8a91c';
+    ctx.lineWidth = 3;
+    if (app.highlight.card === 'goal') {
+      roundRect(ctx, 337, 42, 116, 16, 8);
+      ctx.stroke();
+    } else if (app.highlight.card === 'season') {
+      roundRect(ctx, 597, 7, 272, 30, 12);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
   // Season calendar: four season chips, the current one lit, with day pips below.
   let cx = 600;
   for (let i = 0; i < SEASONS.length; i += 1) {
@@ -398,7 +451,20 @@ function drawBeds(ctx, world, app, t) {
           ctx.arc(cx, base - 30, 44, 0, Math.PI * 2);
           ctx.fill();
         }
-        drawPlant(ctx, crop, stage, cx, base, 100, plot.wilted, t, frost);
+        // A crop that just advanced a stage pops in over ~0.4 s (ease-out
+        // back, a little overshoot), on the game's clock. In screenshots no
+        // pop is ever running, so the plants sit at their final size.
+        let plantSize = 100;
+        const pop = app.stageAnim[index];
+        if (pop) {
+          const p = (t - pop.start) / pop.dur;
+          if (p >= 1) delete app.stageAnim[index];
+          else {
+            const e = 1 + 2.70158 * Math.pow(p - 1, 3) + 1.70158 * Math.pow(p - 1, 2);
+            plantSize = 100 * Math.min(1.15, Math.max(0.02, e));
+          }
+        }
+        drawPlant(ctx, crop, stage, cx, base, plantSize, plot.wilted, t, frost);
         // Plot labels sit on the soil, so in winter they need dark ink on snow.
         const labelInk = frost ? '#4a5568' : '#f5ecd7';
         const ripeInk = frost ? '#8a6d00' : '#fff3b0';
@@ -406,11 +472,19 @@ function drawBeds(ctx, world, app, t) {
         if (plot.wilted) text(ctx, 'wilted', cx, r.y + 16, 11, wiltInk, 'center', true);
         else if (stage === 3) text(ctx, 'ripe!', cx, r.y + 16, 12, ripeInk, 'center', true);
         else text(ctx, `${crop.short} · ${Math.floor(plot.progress * 100)}%`, cx, r.y + 16, 11, labelInk, 'center');
-        if (plot.water === 0) drawDroplet(ctx, r.x + r.width - 14, r.y + 26, 7, false);
-        else drawDroplet(ctx, r.x + r.width - 14, r.y + 26, 6, true);
       } else if (!plot.weed) {
         text(ctx, 'empty', cx, r.y + r.height / 2, 12, frost ? 'rgba(74,85,104,0.55)' : 'rgba(255,255,255,0.45)', 'center');
       }
+      // Moisture gauge: two droplet pips on a dark pill at the soil line,
+      // one per moisture level (0 dry, 1 damp, 2 soaked). Every plot shows
+      // it — bare soil holds water too, and crops only grow while the soil
+      // is damp — so the depth of the watering game reads on the beds
+      // themselves. The legend in the Garden notes card explains the pips.
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      roundRect(ctx, r.x + 7, r.y + r.height - 21, 34, 15, 7);
+      ctx.fill();
+      drawDroplet(ctx, r.x + 14, r.y + r.height - 13, 6, plot.water >= 1);
+      drawDroplet(ctx, r.x + 27, r.y + r.height - 13, 6, plot.water >= 2);
       // Hover and keyboard cursor.
       if (app.input.hoverPlot === index) {
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
@@ -426,7 +500,28 @@ function drawBeds(ctx, world, app, t) {
         ctx.stroke();
         ctx.setLineDash([]);
       }
+      // A notification click lights the plots it is about (ripe ones for a
+      // harvest toast, thirsty ones for a watering toast).
+      if (app.highlight && app.highlight.kind === 'plots' && app.now < app.highlight.until
+        && app.highlight.plots.includes(index)) {
+        ctx.fillStyle = 'rgba(242,194,48,0.16)';
+        roundRect(ctx, r.x, r.y, r.width, r.height, 10);
+        ctx.fill();
+        ctx.strokeStyle = '#e8a91c';
+        ctx.lineWidth = 3;
+        roundRect(ctx, r.x - 2, r.y - 2, r.width + 4, r.height + 4, 12);
+        ctx.stroke();
+      }
     }
+  }
+  // A rain toast lights the whole garden (the rain is what it is about).
+  if (app.highlight && app.highlight.kind === 'card' && app.highlight.card === 'beds' && app.now < app.highlight.until) {
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(t / 180);
+    ctx.strokeStyle = '#3fa7e8';
+    ctx.lineWidth = 3;
+    roundRect(ctx, GARDEN.x, GARDEN.firstBedY - 8, GARDEN.bedWidth, 3 * GARDEN.bedHeight + 2 * GARDEN.bedGap + 16, 14);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   // The watering can in hand: it follows the mouse while the can is the tool.
   if (world.tool === TOOL_WATER && app.input.mouse.x >= 0 && app.input.mouse.y > 70 && app.input.mouse.y < 570) {
@@ -552,23 +647,41 @@ function drawPanel(ctx, world, app) {
     ctx.arc(r.x + 12, r.y + 17, 6, 0, Math.PI * 2);
     ctx.fill();
     text(ctx, `×${world.basket[crop.id]}`, r.x + 24, r.y + 21, 13, PALETTE.ink, 'left', true);
-    text(ctx, `${sellPrice(crop, world.demand, false)}¢`, r.x + r.width - 8, r.y + 21, 11, PALETTE.muted, 'right');
+    // The day's wanted crop sells at +50%: its price is gold and bold, so the
+    // market bonus reads in the basket as well as on the market card.
+    const isDemand = crop.id === world.demand;
+    text(ctx, `${sellPrice(crop, world.demand, false)}¢`, r.x + r.width - 8, r.y + 21, 11, isDemand ? '#b8860b' : PALETTE.muted, 'right', isDemand);
   }
   drawButton(ctx, SELL_BTN, basketCount(world) > 0 ? `Sell basket — ${basketValue(world)} coins  (X)` : 'Basket is empty', basketCount(world) > 0, true);
-  // Market: today's demand.
+  // Market: today's demand. The wanted crop and the +50% bonus are the
+  // game's depth, so the card carries a big gold +50% badge that reads
+  // even in a small screenshot.
   const demand = CROP_BY_ID[world.demand];
   ctx.fillStyle = '#fdf0c8';
   roundRect(ctx, MARKET_CARD.x, MARKET_CARD.y, MARKET_CARD.width, MARKET_CARD.height, 8);
   ctx.fill();
-  ctx.strokeStyle = '#e8c96a';
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#e8a91c';
+  ctx.lineWidth = 2.5;
   ctx.stroke();
+  ctx.fillStyle = PALETTE.gold;
+  roundRect(ctx, MARKET_CARD.x + 248, MARKET_CARD.y + 10, 76, 42, 8);
+  ctx.fill();
+  text(ctx, '+50%', MARKET_CARD.x + 286, MARKET_CARD.y + 38, 20, '#3a2c1c', 'center', true);
   text(ctx, 'Market today', MARKET_CARD.x + 12, MARKET_CARD.y + 20, 12, PALETTE.muted, 'left', true);
-  text(ctx, `${demand.name} wanted!  +50% price`, MARKET_CARD.x + 12, MARKET_CARD.y + 42, 15, PALETTE.ink, 'left', true);
   ctx.fillStyle = demand.colour;
   ctx.beginPath();
-  ctx.arc(MARKET_CARD.x + MARKET_CARD.width - 22, MARKET_CARD.y + 32, 10, 0, Math.PI * 2);
+  ctx.arc(MARKET_CARD.x + 22, MARKET_CARD.y + 38, 9, 0, Math.PI * 2);
   ctx.fill();
+  text(ctx, `${demand.name} wanted!`, MARKET_CARD.x + 38, MARKET_CARD.y + 44, 16, PALETTE.ink, 'left', true);
+  // A notification click lights the market card.
+  if (app.highlight && app.highlight.kind === 'card' && app.highlight.card === 'market' && app.now < app.highlight.until) {
+    ctx.globalAlpha = 0.55 + 0.35 * Math.sin(app.now / 180);
+    ctx.strokeStyle = '#e8a91c';
+    ctx.lineWidth = 3;
+    roundRect(ctx, MARKET_CARD.x - 3, MARKET_CARD.y - 3, MARKET_CARD.width + 6, MARKET_CARD.height + 6, 10);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   // Tips.
   text(ctx, 'Arrows/WASD move · Space uses tool · Q cycles seed', TIP_LINE.x, TIP_LINE.y + 12, 11, PALETTE.muted);
   text(ctx, 'E ends the day · R refills the can at the well', TIP_LINE.x, TIP_LINE.y + 30, 11, PALETTE.muted);
@@ -628,6 +741,20 @@ function drawBottomStrip(ctx, world) {
   text(ctx, 'Garden notes', LOG_CARD.x + 12, LOG_CARD.y + 22, 13, PALETTE.ink, 'left', true);
   const lines = world.log.slice(-4);
   lines.forEach((line, i) => text(ctx, line, LOG_CARD.x + 12, LOG_CARD.y + 44 + i * 20, 12, PALETTE.muted));
+  // Soil legend: what the two droplet pips on every plot mean. Crops grow
+  // only while the soil is damp, and water carries from one day to the next.
+  const lx = LOG_CARD.x + 12;
+  const ly = LOG_CARD.y + 122;
+  text(ctx, 'Soil:', lx, ly, 11, PALETTE.muted, 'left', true);
+  drawDroplet(ctx, lx + 40, ly - 4, 5, true);
+  drawDroplet(ctx, lx + 52, ly - 4, 5, true);
+  text(ctx, 'soaked', lx + 60, ly, 11, PALETTE.muted);
+  drawDroplet(ctx, lx + 112, ly - 4, 5, true);
+  drawDroplet(ctx, lx + 124, ly - 4, 5, false);
+  text(ctx, 'damp', lx + 132, ly, 11, PALETTE.muted);
+  drawDroplet(ctx, lx + 172, ly - 4, 5, false);
+  drawDroplet(ctx, lx + 184, ly - 4, 5, false);
+  text(ctx, 'dry', lx + 192, ly, 11, PALETTE.muted);
 }
 
 function drawParticles(ctx, app) {
@@ -729,7 +856,7 @@ function drawHelp(ctx) {
     '',
     'Mouse: click plots and buttons. Keys: arrows/WASD move,',
     'Space uses the tool, 1–4 tools, Q cycles seeds, E ends the day,',
-    'R refills, X sells, H help, M sound. Click anywhere to close.',
+    'R refills, X sells, H help, M sound (music too). Click anywhere to close.',
   ];
   lines.forEach((line, i) => text(ctx, line, card.x + 28, card.y + 82 + i * 24, 15, PALETTE.ink));
 }
@@ -862,6 +989,12 @@ export function render(ctx, app) {
   drawBottomStrip(ctx, world);
   drawParticles(ctx, app);
   if (seasonOf(world.day).season.id === 'winter') drawSnowfall(ctx, t);
+  // Notifications live on the play screen only, above the garden and the
+  // panel, under the help overlay and the day-summary card.
+  if (app.screen === SCREEN_PLAY && !app.helpOpen) {
+    expireNotifications(app);
+    drawNotifications(ctx, app);
+  }
   if (app.helpOpen) drawHelp(ctx);
   if (app.screen === SCREEN_SUMMARY) drawSummary(ctx, app);
   if (app.screen === SCREEN_YEAREND) drawYearEnd(ctx, app);

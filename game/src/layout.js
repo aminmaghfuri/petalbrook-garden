@@ -40,6 +40,26 @@ export const START_BTN = { x: 540, y: 470, width: 200, height: 52 };
 export const SUMMARY_CARD = { x: 340, y: 130, width: 600, height: 400 };
 export const CONTINUE_BTN = { x: 540, y: 460, width: 200, height: 52 };
 
+/**
+ * Interactive notification toasts: top-right of the garden, just below the
+ * top bar. They float over the top-right corner of the first bed while they
+ * are up (they are transient — 8 s — and never touch the goal bar), and the
+ * right panel starts at x=912, so nothing in the panel is ever covered.
+ */
+export const TOAST_WIDTH = 264;
+export const TOAST_HEIGHT = 38;
+export const TOAST_GAP = 6;
+export const TOAST_X = 632;
+export const TOAST_Y = 66;
+export const TOAST_MAX = 3;
+export function toastRect(i) {
+  return { x: TOAST_X, y: TOAST_Y + i * (TOAST_HEIGHT + TOAST_GAP), width: TOAST_WIDTH, height: TOAST_HEIGHT };
+}
+export function toastCloseRect(i) {
+  const r = toastRect(i);
+  return { x: r.x + r.width - 26, y: r.y + 6, width: 20, height: 26 };
+}
+
 export function inside(rect, x, y) {
   return x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height;
 }

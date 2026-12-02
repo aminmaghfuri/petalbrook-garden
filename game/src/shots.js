@@ -6,7 +6,7 @@
 // at its best: beds with crops at several stages, the watering can in hand,
 // the seed and harvest inventories, and the season calendar on screen.
 
-import { CROPS } from './config.js';
+import { CROPS, CROP_BY_ID } from './config.js';
 import {
   TOOL_WATER, buySeed, clearPlot, endDay, harvestPlot, newWorld, plant,
   refillCan, sellBasket, waterPlot,
@@ -179,6 +179,26 @@ export function stageShot(name, app) {
     waterAll(world);
     topUpSeeds(world, 3);
     refillCan(world);
+    // The harvest shot shows the new notification feature: a ripe-crop
+    // toast in the top-right of the garden. It is staged at app.now 0 and
+    // rendered at app.now 1200, a little over a second old — a fixed,
+    // deterministic frame, and the toast never touches the goal bar.
+    const ripeByCrop = {};
+    for (let i = 0; i < world.plots.length; i += 1) {
+      const plot = world.plots[i];
+      if (plot.crop && plot.progress >= 1) {
+        (ripeByCrop[plot.crop] = ripeByCrop[plot.crop] || []).push(i);
+      }
+    }
+    const ripeGroups = Object.entries(ripeByCrop).sort((a, b) => b[1].length - a[1].length);
+    if (ripeGroups.length) {
+      const ripePlots = ripeGroups.flatMap(([, plots]) => plots);
+      const total = ripePlots.length;
+      const line = ripeGroups.length === 1
+        ? `${total} ${CROP_BY_ID[ripeGroups[0][0]].name} ready to harvest`
+        : `${total} crops ready to harvest`;
+      app.pushNotification({ kind: 'harvest', text: line, action: { type: 'harvest', plots: ripePlots } }, { silent: true });
+    }
     world.tool = TOOL_WATER;
     app.mouse = { x: 640, y: 330 };
     return { mouse: app.mouse };

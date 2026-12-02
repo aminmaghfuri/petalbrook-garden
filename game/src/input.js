@@ -9,6 +9,7 @@ import {
   inside, seedBuyRect, seedRowRect, toolRect,
 } from './layout.js';
 import { sfx, unlockAudio } from './audio.js';
+import { hitNotification } from './notify.js';
 
 export function createInput(canvas, app) {
   const state = { mouse: { x: -1, y: -1 }, hoverPlot: -1, cursorPlot: 0 };
@@ -55,6 +56,20 @@ export function createInput(canvas, app) {
     }
     if (app.screen !== 'play') return;
     const { world } = app;
+    // Notification toasts sit on top of the garden, so they get the click
+    // first — body acts on what the toast is about, × just dismisses it.
+    // (Under the help overlay they are hidden, so they take no clicks.)
+    if (!app.helpOpen) {
+      const hit = hitNotification(app, x, y);
+      if (hit) {
+        if (hit.part === 'close') app.dismissNotification(hit.toast.id);
+        else {
+          app.applyNotificationAction(hit.toast);
+          app.dismissNotification(hit.toast.id);
+        }
+        return;
+      }
+    }
     if (inside(END_DAY_BTN, x, y)) { app.endDay(); return; }
     if (inside(HELP_BTN, x, y)) { app.toggleHelp(); return; }
     if (inside(SOUND_BTN, x, y)) { app.toggleSound(); return; }
