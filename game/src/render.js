@@ -613,7 +613,11 @@ function drawBottomStrip(ctx, world) {
   ctx.fillRect(STALL_CARD.x + 20, STALL_CARD.y + 52, 40, 34);
   text(ctx, 'Market Stall', STALL_CARD.x + 76, STALL_CARD.y + 48, 16, PALETTE.ink, 'left', true);
   text(ctx, basketCount(world) > 0 ? `Sell ${basketCount(world)} harvest for ${basketValue(world)} coins (X)` : 'Harvest crops to fill the basket.', STALL_CARD.x + 76, STALL_CARD.y + 72, 12, PALETTE.muted);
-  text(ctx, `Earned: ${world.stats.earned} coins · ${world.stats.harvested} picked`, STALL_CARD.x + 76, STALL_CARD.y + 112, 12, PALETTE.ink);
+  // Short on purpose: the full "Earned: 1444 coins · 148 picked" ran past
+  // the card's right edge, and the log card drawn after it painted over the
+  // tail ("148 pickeu"). The coins are named on the line above, so the unit
+  // is not lost.
+  text(ctx, `Earned: ${world.stats.earned} · ${world.stats.harvested} picked`, STALL_CARD.x + 76, STALL_CARD.y + 112, 12, PALETTE.ink);
   // Log.
   ctx.fillStyle = PALETTE.panel;
   roundRect(ctx, LOG_CARD.x, LOG_CARD.y, LOG_CARD.width, LOG_CARD.height, 12);
@@ -815,9 +819,16 @@ function drawYearEnd(ctx, app) {
 
 /** Snow falling over the whole frame in winter, drawn last so it reads over the garden. */
 function drawSnowfall(ctx, t) {
+  // Snow falls over the garden only — never over the interface chrome (the
+  // top bar, the right panel, the bottom strip). A flake landing on a label
+  // whitens a letter out of it ("Watering can" lost its t, a Buy button its
+  // B, the sell price looked struck through), so flakes whose centre falls
+  // in the chrome are skipped; the garden keeps its flakes in place.
+  const inChrome = (x, y) => y < 70 || y > 560 || x > 900;
   for (let i = 0; i < 42; i += 1) {
     const sx = (i * 163 + (t / 120) * (1 + (i % 3))) % 1280;
     const sy = ((i * 107 + t / 14) % 720);
+    if (inChrome(sx, sy)) continue;
     const r = 2 + (i % 3);
     ctx.fillStyle = `rgba(255,255,255,${0.5 + 0.15 * (i % 3)})`;
     ctx.beginPath();
@@ -828,6 +839,7 @@ function drawSnowfall(ctx, t) {
   for (let i = 0; i < 6; i += 1) {
     const sx = (i * 271 + 120) % 1280;
     const sy = ((i * 173 + t / 20) % 720);
+    if (inChrome(sx, sy)) continue;
     ctx.beginPath();
     ctx.arc(sx, sy, 6, 0, Math.PI * 2);
     ctx.fill();

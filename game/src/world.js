@@ -84,7 +84,7 @@ export function newWorld(seed = 20261201) {
     stats: { earned: 0, harvested: 0, planted: 0, watered: 0, sold: 0, weeded: 0 },
     rained: false,
     yearOver: false,
-    log: ['Welcome to Petalbrook Garden! Plant seeds, water them, harvest, sell.'],
+    log: ['Welcome to Petalbrook Garden!'],
   };
   return world;
 }
@@ -102,6 +102,21 @@ export function basketValue(world) {
 }
 
 function say(world, message) {
+  // The notes box keeps the last four lines. A run of the same event in a
+  // row (watering plot after plot, buying the same seed twice) collapses
+  // into one line with a count, so the diary shows distinct recent events
+  // instead of the same sentence four times. The count is real: it only
+  // grows when the event actually happens again.
+  const last = world.log[world.log.length - 1];
+  if (last === message) {
+    world.log[world.log.length - 1] = `${message} (×2)`;
+    return;
+  }
+  const m = last ? last.match(/^(.*) \(×(\d+)\)$/) : null;
+  if (m && m[1] === message) {
+    world.log[world.log.length - 1] = `${message} (×${Number(m[2]) + 1})`;
+    return;
+  }
   world.log.push(message);
   if (world.log.length > 4) world.log.shift();
 }
@@ -134,7 +149,9 @@ export function waterPlot(world, index) {
   world.can -= 1;
   plot.water = WATER.max;
   world.stats.watered += 1;
-  say(world, 'Watered the soil.');
+  // Name the crop that was watered, so the garden notes read like a diary
+  // instead of the same sentence on every plot.
+  say(world, plot.crop ? `Watered the ${CROP_BY_ID[plot.crop].name}.` : 'Watered the bare soil.');
   return { ok: true, message: 'Watered.' };
 }
 
@@ -241,6 +258,7 @@ export function endDay(world) {
     for (const plot of world.plots) plot.water = WATER.max;
     world.rained = true;
     summary.rained = true;
+    say(world, 'Rain fell — the soil is soaked.');
   }
   for (const plot of world.plots) {
     if (!plot.crop && !plot.weed && world.rng() < CHANCE.weed) {
@@ -265,6 +283,7 @@ export function endDay(world) {
       while (demand === world.demand) demand = pick(world.rng, CROPS).id;
     }
     world.demand = demand;
+    if (summary.newSeason) say(world, `${next.season.name} begins. Demand: ${CROP_BY_ID[world.demand].name}.`);
   }
   return summary;
 }

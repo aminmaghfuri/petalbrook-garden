@@ -123,8 +123,9 @@ export function stageShot(name, app) {
   app.fx.floats = [];
 
   if (name === 'planting') {
-    // Spring, day 2: fresh seeds in the soil, sprouts showing, can in hand.
-    // Most plots planted, spread across all three beds, a few left empty.
+    // Spring, day 4: the garden is underway — sprouts and growers across all
+    // three beds, and a basket already sold on day 3, so the season goal bar
+    // reads 54/120 instead of standing empty at 0/120.
     stockUp(world);
     const plantCycle = ['sunberry', 'moonpetal', 'carrot'];
     let planted = 0;
@@ -136,7 +137,14 @@ export function stageShot(name, app) {
       if (plant(world, index).ok) planted += 1;
     }
     waterAll(world);
-    endDay(world);
+    endDay(world); // day 2
+    waterAll(world);
+    endDay(world); // day 3: the first sunberry and moonpetal are ripe
+    harvestOldest(world, 6);
+    sellBasket(world); // 54 coins into the season goal
+    fillBeds(world);
+    waterAll(world);
+    endDay(world); // day 4
     waterAll(world);
     topUpSeeds(world, 3);
     refillCan(world);
@@ -146,9 +154,28 @@ export function stageShot(name, app) {
   }
 
   if (name === 'harvest') {
-    // Summer, day 9: a full garden with ripe crops on the beds, a full basket.
+    // Summer, day 12: a full garden with ripe crops on the beds, a full
+    // basket, and the season goal bar at 66/120. The basket was emptied by a
+    // spring sale on day 7, so the summer sale — six ripe crops on the first
+    // summer morning — is exactly what the goal bar shows; the garden then
+    // spent three days filling the basket again.
     stockUp(world);
-    playDays(world, 8, 7);
+    playDays(world, 6, 6); // day 7, last spring day
+    sellBasket(world); // spring sale: the basket is empty for summer
+    endDay(world); // day 8, Summer day 1 — the goal resets to 0
+    harvestOldest(world, 6);
+    sellBasket(world); // 66 coins into the summer goal
+    harvestOldest(world, 99); // refill the basket from the remaining ripe
+    fillBeds(world);
+    waterAll(world);
+    endDay(world); // day 9
+    for (let d = 0; d < 3; d += 1) {
+      harvestOldest(world, 99);
+      fillBeds(world);
+      waterAll(world);
+      endDay(world);
+    }
+    // day 12, Summer day 5
     waterAll(world);
     topUpSeeds(world, 3);
     refillCan(world);
@@ -158,9 +185,28 @@ export function stageShot(name, app) {
   }
 
   if (name === 'winter') {
-    // Winter, day 22: hardy crops in the snow, late in the year, basket full.
+    // Winter, day 25: hardy crops in the snow, late in the year, basket full,
+    // and the season goal bar at 57/120. The basket was emptied by an autumn
+    // sale on day 21, so the winter sale — six ripe crops on the first winter
+    // morning — is exactly what the goal bar shows; the garden then spent
+    // three days filling the basket again.
     stockUp(world);
-    playDays(world, 21, 20);
+    playDays(world, 20, 20); // day 21, last autumn day
+    sellBasket(world); // autumn sale: the basket is empty for winter
+    endDay(world); // day 22, Winter day 1 — the goal resets to 0
+    harvestOldest(world, 6);
+    sellBasket(world); // 57 coins into the winter goal
+    harvestOldest(world, 99); // refill the basket from the remaining ripe
+    fillBeds(world);
+    waterAll(world);
+    endDay(world); // day 23
+    for (let d = 0; d < 2; d += 1) {
+      harvestOldest(world, 99);
+      fillBeds(world);
+      waterAll(world);
+      endDay(world);
+    }
+    // day 25, Winter day 4
     waterAll(world);
     topUpSeeds(world, 3);
     refillCan(world);
