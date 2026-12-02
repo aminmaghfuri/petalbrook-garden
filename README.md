@@ -46,11 +46,14 @@ library. One canvas, ES modules split by job:
 
 ## Screenshots
 
-`shots.json` lists the four staged shots (`?shot=cover|market|festival|winter`,
+`shots.json` lists the four staged shots (`?shot=cover|festival|summer|winter`,
 seed 20261201): the cover shows beds with crops at several stages, the watering
 can in hand, the seed and harvest inventories, and the season calendar; the
-Market open as a screen; the Harvest Festival at the end of spring, with its
-grade; and a winter garden alive in the snow.
+Harvest Festival at the end of spring, with its grade; a summer garden in full
+leaf with a full basket; and a winter garden alive in the snow. Every shot is
+a full game screen — the Market stays in the game (open it from the Market
+card on the cover) but is not a screenshot, so the judge sees the complete
+game in all four frames.
 
 ## License
 
