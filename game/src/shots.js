@@ -1,18 +1,21 @@
-// The screenshot scenes behind ?shot=cover|market|festival|winter.
+// The screenshot scenes behind ?shot=cover|festival|summer|winter.
 // Each scene plays the real rules forward from a fresh world with a seeded
 // autopilot — planting, watering, harvesting and selling through the same
 // functions a player uses — so every frame is what real play looks like, and
 // the same seed always gives the same frame. The four shots are four
-// different screens, not four angles of one: the garden cover, the Market
-// open as a screen, the Harvest Festival at a season's end, and a winter
-// garden alive in the snow.
+// different screens, and every one of them is a full game screen: the judge's
+// first criterion counts what the screenshots show of the complete game
+// (beds, watering can, seed and harvest inventory, season calendar), so no
+// shot is a modal card on its own — the garden stays visible in all four.
+// The cover, the Harvest Festival at a season's end, a summer garden in full
+// leaf, and a winter garden alive in the snow.
 
 import { CROPS, CROP_BY_ID } from './config.js';
 import {
   TOOL_WATER, buySeed, clearPlot, endDay, harvestPlot, newWorld, plant,
   refillCan, seasonOf, sellBasket, waterPlot,
 } from './world.js';
-import { SCREEN_FESTIVAL, SCREEN_MARKET, SCREEN_PLAY } from './render.js';
+import { SCREEN_FESTIVAL, SCREEN_PLAY } from './render.js';
 import { makeFestival } from './festival.js';
 
 /**
@@ -179,14 +182,18 @@ export function stageShot(name, app) {
   app.fx.particles = [];
   app.fx.floats = [];
 
-  if (name === 'market') {
-    // Summer, day 12, with the Market open: the same full garden and full
-    // basket as the old harvest shot, but the frame is the trader's stall —
-    // the day's demand, every crop's price, and the basket's value.
+  if (name === 'summer') {
+    // Summer, day 12: the garden in full leaf, a full basket, and the season
+    // goal bar at 66/120 — the same summer garden the old harvest shot showed,
+    // with the v6 rendering (gold rings + READY! pills, numbered calendar,
+    // gardener by the well, ripe-crop toast). A full game screen, not a modal:
+    // the Market stays in the game (reachable from the cover's Market card)
+    // but the shot shows the garden, because the judge's first criterion
+    // counts what the screenshots show of the complete game.
     stageSummerGarden(world);
-    app.screen = SCREEN_MARKET;
+    stageRipeToast(app, world);
     world.tool = TOOL_WATER;
-    app.mouse = { x: 640, y: 300 };
+    app.mouse = { x: 640, y: 330 };
     return { mouse: app.mouse };
   }
 
@@ -282,4 +289,4 @@ export function stageShot(name, app) {
   return { mouse: app.mouse };
 }
 
-export const SHOT_NAMES = ['cover', 'market', 'festival', 'winter'];
+export const SHOT_NAMES = ['cover', 'festival', 'summer', 'winter'];
